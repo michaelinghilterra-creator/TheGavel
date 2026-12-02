@@ -3,15 +3,11 @@
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
-
-
-_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*\Z")
 
 
 @dataclass(frozen=True)
@@ -56,7 +52,13 @@ class Rubric:
 
 
 def _validate_key(key: str) -> None:
-    if not isinstance(key, str) or _KEY_PATTERN.fullmatch(key) is None:
+    if (
+        not isinstance(key, str)
+        or not key
+        or len(key) > 64
+        or not (key[0].isascii() and key[0].isalpha())
+        or not all(c.isascii() and (c.isalnum() or c == "_") for c in key)
+    ):
         raise ValueError(f"invalid key: {key!r}")
 
 
@@ -153,8 +155,12 @@ def rubric_from_dict(
     if has_preamble:
         preamble = d["preamble"]
     else:
-        preamble_path = Path(base_dir) / d["preamble_file"]
-        preamble = preamble_path.read_text(encoding="utf-8")
+        # Normalize, then check the prefix: the containment form CodeQL recognizes.
+        base = os.path.realpath(base_dir)
+        preamble_path = os.path.realpath(os.path.join(base, d["preamble_file"]))
+        if not preamble_path.startswith(os.path.join(base, "")):
+            raise ValueError("preamble_file must stay inside the rubric's folder")
+        preamble = Path(preamble_path).read_text(encoding="utf-8")
 
     dimension_items = d.get("dimensions", [])
     if not dimension_items:
