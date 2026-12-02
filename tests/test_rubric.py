@@ -175,3 +175,50 @@ def test_cap_values_must_be_in_range(cap_below: float, cap_to: float) -> None:
     ]
     with pytest.raises(ValueError, match="outside"):
         rubric_from_dict(data)
+
+
+def _preamble_data(name: str) -> dict:
+    return {"name": "test", "preamble_file": name, "dimensions": [{"key": "quality"}]}
+
+
+def test_preamble_file_beside_rubric_loads(tmp_path: Path) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "pre.md").write_text("Sibling preamble.", encoding="utf-8")
+    (tmp_path / "sub" / "deep.md").write_text("Deep preamble.", encoding="utf-8")
+    assert rubric_from_dict(_preamble_data("pre.md"), base_dir=tmp_path).preamble == "Sibling preamble."
+    assert rubric_from_dict(_preamble_data("sub/deep.md"), base_dir=tmp_path).preamble == "Deep preamble."
+
+
+def test_preamble_file_escape_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "rubrics"
+    folder.mkdir()
+    (tmp_path / "secret.md").write_text("secret", encoding="utf-8")
+    with pytest.raises(ValueError, match="inside the rubric's folder"):
+        rubric_from_dict(_preamble_data("../secret.md"), base_dir=folder)
+
+
+def test_preamble_file_absolute_path_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "rubrics"
+    folder.mkdir()
+    outside = tmp_path / "secret.md"
+    outside.write_text("secret", encoding="utf-8")
+    with pytest.raises(ValueError, match="inside the rubric's folder"):
+        rubric_from_dict(_preamble_data(str(outside)), base_dir=folder)
+
+
+def test_key_length_limit() -> None:
+    ok = base_data()
+    ok["dimensions"] = [{"key": "a" * 64}]
+    assert rubric_from_dict(ok).dimensions[0].key == "a" * 64
+    bad = base_data()
+    bad["dimensions"] = [{"key": "a" * 65}]
+    with pytest.raises(ValueError, match="invalid key"):
+        rubric_from_dict(bad)
+
+
+@pytest.mark.parametrize("key", ["_lead", "café", "٣x"])
+def test_more_invalid_keys_are_rejected(key: str) -> None:
+    data = base_data()
+    data["dimensions"] = [{"key": key}]
+    with pytest.raises(ValueError, match="invalid key"):
+        rubric_from_dict(data)
