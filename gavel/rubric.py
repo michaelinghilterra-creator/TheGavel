@@ -155,11 +155,12 @@ def rubric_from_dict(
     if has_preamble:
         preamble = d["preamble"]
     else:
-        base = Path(base_dir).resolve()
-        preamble_path = (base / d["preamble_file"]).resolve()
-        if not preamble_path.is_relative_to(base):
+        # Normalize, then check the prefix: the containment form CodeQL recognizes.
+        base = os.path.realpath(base_dir)
+        preamble_path = os.path.realpath(os.path.join(base, d["preamble_file"]))
+        if not preamble_path.startswith(os.path.join(base, "")):
             raise ValueError("preamble_file must stay inside the rubric's folder")
-        preamble = preamble_path.read_text(encoding="utf-8")
+        preamble = Path(preamble_path).read_text(encoding="utf-8")
 
     dimension_items = d.get("dimensions", [])
     if not dimension_items:
